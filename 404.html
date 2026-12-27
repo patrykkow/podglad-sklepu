@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Podgląd</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #0f2e1c; color: #fff; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: min(400px, 100%); }
+  h1 { margin: 0 0 6px; font-size: 34px; line-height: 1.1; letter-spacing: -.02em; }
+  p { margin: 0 0 22px; color: rgb(255 255 255 / .8); }
+  form { display: flex; gap: 8px; padding: 7px; border-radius: 32px; background: #fff; }
+  input { flex: 1; min-width: 0; height: 50px; padding: 0 16px; border: 0; background: none; color: #12241a; font: inherit; font-size: 18px; outline: none; }
+  form:focus-within { box-shadow: 0 0 0 4px #ffc629; }
+  button { height: 50px; padding: 0 24px; border: 0; border-radius: 25px; background: #ffc629; color: #12241a; font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  #blad { min-height: 26px; margin: 12px 0 0 8px; color: #ffe08a; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Podgląd</h1>
+  <p id="opis">Wpisz hasło, żeby wejść.</p>
+  <form id="f" hidden>
+    <label for="h" style="position:absolute;clip-path:inset(50%)">Hasło</label>
+    <input id="h" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" autofocus>
+    <button id="b">Wejdź</button>
+  </form>
+  <p id="blad" role="alert"></p>
+</main>
+<script>
+const BAZA = '/podglad-sklepu/', SOL = 'xqVoXzPWXR/R/YUUiAnMOA==', RUNDY = 400000;
+const $ = (i) => document.getElementById(i), powiedz = (t) => { $('blad').textContent = t; };
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const baza = () => new Promise((ok, zle) => { const r = indexedDB.open('podglad', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
+const zapis = async (v) => { const d = await baza(); return new Promise((ok, zle) => { const t = d.transaction('k', 'readwrite'); t.objectStore('k').put(v, 'klucz'); t.oncomplete = ok; t.onerror = () => zle(t.error); }); };
+const odczyt = async () => { const d = await baza(); return new Promise((ok) => { const r = d.transaction('k').objectStore('k').get('klucz'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); };
+const klucz = async (haslo) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(SOL), iterations: RUNDY }, await crypto.subtle.importKey('raw', new TextEncoder().encode(haslo.normalize('NFC').trim()), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+const pasuje = async (k) => { const r = await fetch(BAZA + 'd/spis', { cache: 'no-store' }); if (!r.ok) throw new Error('siec'); const d = await r.arrayBuffer(); try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, k, d.slice(12)); return true; } catch { return false; } };
+async function wpusc() {
+  // ta strona pokazuje się tylko wtedy, gdy pracownik w tle jeszcze nie działa, więc wystarczy go włączyć i wczytać adres od nowa
+  await navigator.serviceWorker.register(BAZA + 'sw.js', { scope: BAZA, updateViaCache: 'none' });
+  const r = await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await Promise.race([new Promise((ok) => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true })), new Promise((ok) => setTimeout(ok, 1500))]);
+  (navigator.serviceWorker.controller ?? r.active)?.postMessage('nowy-klucz');
+  const n = +(sessionStorage.getItem('proby') ?? 0);
+  if (n > 3) { sessionStorage.removeItem('proby'); return powiedz('Coś blokuje podgląd. Zamknij kartę i otwórz adres jeszcze raz.'); }
+  sessionStorage.setItem('proby', n + 1);
+  location.replace(location.pathname + location.search);
+  if (!location.hash) return;
+  setTimeout(() => location.reload(), 60);
+}
+async function sprobuj(haslo) {
+  $('b').disabled = true; powiedz('');
+  try {
+    const k = await klucz(haslo);
+    if (!(await pasuje(k))) { powiedz('To nie to hasło. Spróbuj jeszcze raz.'); return false; }
+    await zapis(k); powiedz('Otwieram…'); await wpusc(); return true;
+  } catch (e) { powiedz('Nie udało się otworzyć. Sprawdź internet i spróbuj jeszcze raz.'); return false; } finally { $('b').disabled = false; }
+}
+(async () => {
+  if (!('serviceWorker' in navigator) || !crypto.subtle || !window.indexedDB) { $('opis').textContent = 'Ta przeglądarka nie otworzy podglądu. Użyj Chrome, Edge albo Safari, nie w trybie prywatnym.'; return; }
+  const zAdresu = decodeURIComponent(location.hash.slice(1)); if (zAdresu) history.replaceState(null, '', location.pathname + location.search);
+  const mam = await odczyt().catch(() => null);
+  if (zAdresu && (await sprobuj(zAdresu))) return;
+  if (!zAdresu && mam && (await pasuje(mam).catch(() => false))) { powiedz('Otwieram…'); return wpusc(); }
+  sessionStorage.removeItem('proby'); $('f').hidden = false; $('h').focus();
+})();
+$('f').addEventListener('submit', (e) => { e.preventDefault(); if ($('h').value) sprobuj($('h').value); });
+</script>
+</body>
+</html>
