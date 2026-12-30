@@ -34,7 +34,7 @@
   <p id="blad" role="alert"></p>
 </main>
 <script>
-const BAZA = '/podglad-sklepu/', SOL = 'xqVoXzPWXR/R/YUUiAnMOA==', RUNDY = 400000;
+const BAZA = '/podglad-sklepu/', SOL = 'Q8i72Iy2bAgtQ47amy9H9Q==', RUNDY = 2000000;
 const $ = (i) => document.getElementById(i), powiedz = (t) => { $('blad').textContent = t; };
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const baza = () => new Promise((ok, zle) => { const r = indexedDB.open('podglad', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
