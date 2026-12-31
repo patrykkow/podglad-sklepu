@@ -1,5 +1,5 @@
 // Pracownik w tle: odszyfrowuje pliki podglądu kluczem zapisanym po wpisaniu hasła. Bez klucza oddaje stronę wejściową.
-const BAZA = '/podglad-sklepu/', WERSJA = 'podglad-f6d8af08b6ec';
+const BAZA = '/podglad-sklepu/', WERSJA = 'podglad-b4871fe140f5';
 let klucz = null, spis = null;
 const odczyt = () => new Promise((ok) => { const o = indexedDB.open('podglad', 1); o.onupgradeneeded = () => o.result.createObjectStore('k'); o.onerror = () => ok(null); o.onsuccess = () => { const r = o.result.transaction('k').objectStore('k').get('klucz'); r.onsuccess = () => ok(r.result ?? null); r.onerror = () => ok(null); }; });
 const otworz = async (d) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, klucz, d.slice(12));
